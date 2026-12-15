@@ -2,6 +2,7 @@
 import { classifyError, userMessage } from '@/lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clientFirstName } from '@/lib/first-name';
 import Icon from '@/components/Icon';
 import PopSheet from '@/components/popups/PopSheet';
 import PopInline from '@/components/popups/PopInline';
@@ -1356,7 +1357,7 @@ export default function InvoiceDetailScreen({ id, embedded = false }: { id: stri
               queued={queuedSend}
               ready={shareReady}
               onQueuedReady={() => { setQueuedSend(false); if (shareFile) resend(); }}
-              clientFirst={(inv.client_name ?? '').trim().split(/\s+/)[0] || null}
+              clientFirst={clientFirstName(inv.client_name)}
               sentLabel={(() => {
                 const raw = justSentAt ?? (inv as { sent_at?: string | null }).sent_at ?? null;
                 if (!raw) return null;

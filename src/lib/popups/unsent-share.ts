@@ -5,6 +5,7 @@
 import { shortDate } from '@/lib/estimates/owner-view';
 import { money } from '@/lib/financials';
 import { formatDocNumber } from '@/lib/documents';
+import { clientFirstName } from '@/lib/first-name';
 
 export type UnsentShare = {
   id: string;
@@ -39,7 +40,7 @@ export function unsentShareCopy(
 ): UnsentShareCopy {
   const retry = opts.retryLabel ?? 'Retry the share';
   const who = (u.client ?? '').trim();
-  const first = who ? who.split(/\s+/)[0] : 'Your client';
+  const first = clientFirstName(who) ?? 'Your client';
   const at = new Date(u.sharedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   // Board 6 reads "Due Nov 12", the same short month the estimate and payment
   // screens use — never the 11/12/2026 that formatDate() prints on documents.
