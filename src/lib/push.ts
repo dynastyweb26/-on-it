@@ -111,3 +111,47 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   }
   return true;
 }
+
+// ── Silent re-sync ──────────────────────────────────────────────────────────
+// Dec 15 2026: push_subscriptions held 0 rows while devices still had
+// permission granted and a live browser subscription. A row is deleted on a
+// 404/410 from the push service or on sign-out, and the browser can rotate its
+// subscription, but nothing ever re-saved it, so every alert went nowhere.
+// Once per tab session, a device that ALREADY granted permission re-posts its
+// current subscription (the route upserts on endpoint). Never prompts.
+
+export const PUSH_RESYNC_KEY = 'onit.pushResynced';
+
+/** Pure: re-sync only when permission is already granted, a subscription
+ *  exists, and this tab session hasn't done it yet. */
+export function shouldResyncPush(input: {
+  permission: NotificationPermission | 'unsupported';
+  hasSubscription: boolean;
+  alreadySynced: boolean;
+}): boolean {
+  return input.permission === 'granted' && input.hasSubscription && !input.alreadySynced;
+}
+
+export async function resyncPushSubscription(): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  let alreadySynced = false;
+  try { alreadySynced = window.sessionStorage.getItem(PUSH_RESYNC_KEY) === '1'; } catch { /* private mode */ }
+  if (Notification.permission !== 'granted' || alreadySynced) return false;
+  const sub = await getPushSubscription();
+  if (!shouldResyncPush({ permission: Notification.permission, hasSubscription: !!sub, alreadySynced })) return false;
+  try {
+    const json = sub!.toJSON();
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+    });
+    // Signed out (401) or rate limited: try again next session, no noise.
+    if (res.ok) {
+      try { window.sessionStorage.setItem(PUSH_RESYNC_KEY, '1'); } catch { /* ignore */ }
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
