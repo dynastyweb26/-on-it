@@ -19,6 +19,7 @@ import BooksReviewDot from '@/components/bank/BooksReviewDot';
 import SwipeBack from '@/components/app/SwipeBack';
 import EventToastHost from '@/components/events/EventToastHost';
 import TiersHost from '@/components/tiers/TiersHost';
+import { resyncPushSubscription } from '@/lib/push';
 import { COMMIT_EASE, COMMIT_MS, SPRING_EASE, takeTabGestureNavigation } from '@/components/tabs/tab-motion';
 import { createClient } from '@/lib/supabase/client';
 import { goBackOr } from '@/lib/back-nav';
@@ -166,6 +167,9 @@ export default function AppShell({
   // the URL stays the source of truth for what the right pane shows (the
   // InvoicesView effect reads it). Below 1280 nothing changes: the nested route
   // still renders the full-page detail with its Back button.
+  // Re-save this device's push subscription once per session if it already
+  // granted permission (lib/push.ts). Silent: never prompts, never shows UI.
+  useEffect(() => { void resyncPushSubscription(); }, []);
   const [wideInvoices, setWideInvoices] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1280px)');
