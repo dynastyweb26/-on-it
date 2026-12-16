@@ -11,11 +11,14 @@ export const ENABLE_CAMERA_ANIMATION = false; // Vaulted: decision pending.
 // on is an env var plus a redeploy — never a runtime lookup.
 export const IN_APP_CAMERA = process.env.NEXT_PUBLIC_IN_APP_CAMERA === 'true';
 
-// AI Smart (Slice 0): the read-only tool loop behind POST /api/ask. Two gates,
-// both required, so nothing turns on by accident — a build-time public flag (the
-// same inlining as IN_APP_CAMERA above) and a server-side preview-only check (the
-// same shape as bankTrackingForEnv below). Production never serves /api/ask, and
-// neither does local development unless both gates are deliberately set.
+// AI Smart: the tool loop behind POST /api/ask (and /api/route, /api/ai/confirm,
+// /api/ask/*). Two gates, both required, so nothing turns on by accident — a
+// build-time public flag (the same inlining as IN_APP_CAMERA above) and a
+// server-side deployment check. The founder approved AI Smart for production on
+// Nov 15 2026, but the deployment check stayed preview-only, so production kept
+// answering 404 with the flag on (found Dec 15 2026). Local development and an
+// unset VERCEL_ENV stay off. A preview pointed at the production database is
+// still refused by aiEnvRefusal (lib/tools/env-guard.ts).
 export const AI_TOOLS = process.env.NEXT_PUBLIC_AI_TOOLS === 'true';
 
 // Tiers (TIERS-SPEC.md): the Pro / Plus plans and their gates. Phase 1 only
@@ -24,9 +27,9 @@ export const AI_TOOLS = process.env.NEXT_PUBLIC_AI_TOOLS === 'true';
 // unset, empty or '1' value stays off.
 export const NEXT_PUBLIC_TIERS = process.env.NEXT_PUBLIC_TIERS === 'true';
 
-/** Preview-only, fails closed: production, local dev and an unset env are off. */
+/** Vercel preview and production only; local dev and an unset env stay off (fails closed). */
 export function aiToolsForEnv(vercelEnv: string | undefined): boolean {
-  return vercelEnv === 'preview';
+  return vercelEnv === 'preview' || vercelEnv === 'production';
 }
 
 /**
