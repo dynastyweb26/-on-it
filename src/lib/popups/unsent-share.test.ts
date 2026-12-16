@@ -160,3 +160,16 @@ test('a corrupted record reads as no record', () => {
   s.setItem(unsentShareKey('inv-1'), JSON.stringify({ sharedAt: 5 }));
   assert.equal(readUnsentShare('inv-1', s), null);
 });
+
+// INV-0074 (Dec 15 2026): the row was SENT, yet the S1b card still said
+// "still a draft" and Mark as sent failed with "That's gone". The card must
+// retire the moment the row leaves draft, by any path.
+import { unsentShareIsStale } from './unsent-share';
+
+test('S1b is stale once the row leaves draft, or is gone', () => {
+  assert.equal(unsentShareIsStale({ status: 'draft' }), false);
+  for (const status of ['sent', 'paid', 'overdue', 'void', null]) {
+    assert.equal(unsentShareIsStale({ status }), true, String(status));
+  }
+  assert.equal(unsentShareIsStale(null), true);
+});

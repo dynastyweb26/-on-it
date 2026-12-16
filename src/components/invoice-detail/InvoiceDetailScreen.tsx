@@ -2,12 +2,13 @@
 import { classifyError, userMessage } from '@/lib/errors';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clientFirstName } from '@/lib/first-name';
 import Icon from '@/components/Icon';
 import PopSheet from '@/components/popups/PopSheet';
 import PopInline from '@/components/popups/PopInline';
 import PopToast from '@/components/popups/PopToast';
 import {
-  unsentShareCopy, forgetUnsentShare, rememberUnsentShare, restoreUnsentShare,
+  unsentShareCopy, forgetUnsentShare, rememberUnsentShare, restoreUnsentShare, unsentShareIsStale,
   type UnsentShare, type UnsentShareRow,
 } from '@/lib/popups/unsent-share';
 import {
@@ -208,6 +209,16 @@ export default function InvoiceDetailScreen({ id, embedded = false }: { id: stri
   const [unsentShare, setUnsentShare] = useState<(UnsentShare & { file: File | null }) | null>(null);
   const [unsentShareOpen, setUnsentShareOpen] = useState(false);
   const [sentToast, setSentToast] = useState<string | null>(null);
+  // P-66 S1b can only describe a draft. Many paths refresh the row (Send link
+  // only, a payment, the queue sync, a send that landed server-side while the
+  // client saw a failure) and none of them knew about the card, so it lingered
+  // as "still a draft" over a SENT invoice. One rule here retires it for all.
+  useEffect(() => {
+    if (!unsentShare || !inv || !unsentShareIsStale(inv)) return;
+    forgetUnsentShare(unsentShare.id);
+    setUnsentShare(null);
+    setUnsentShareOpen(false);
+  }, [inv, unsentShare]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   // D1's free-plan line is the note under the buttons, and only on the free
   // plan (board note). Read lazily when the sheet opens, never on page load.
@@ -858,11 +869,25 @@ export default function InvoiceDetailScreen({ id, embedded = false }: { id: stri
     }
   }
 
+  // A failed mark-sent POST may still find the row already sent (an earlier
+  // POST that landed after the client gave up). Ask the row before blaming
+  // anything: if it left draft, the goal is met. setInv lets the stale-card
+  // effect retire the card, with no error shown.
+  async function rowLeftDraft(invoiceId: string): Promise<boolean> {
+    const { data: fresh } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle();
+    if (!fresh || !unsentShareIsStale(fresh)) return false;
+    setInv(fresh);
+    return true;
+  }
+
   // P-66: the POST alone, since the file is already with the client. A failure
   // throws, so the sheet or card names the cause; the row stays a draft.
   async function postMarkSharedSent(pending: UnsentShare) {
     const res = await fetch(`/api/invoices/${pending.id}/send`, { method: 'POST' }).catch(() => null);
-    if (!res?.ok) throw res ?? new TypeError('Failed to fetch');
+    if (!res?.ok) {
+      if (await rowLeftDraft(pending.id)) return;
+      throw res ?? new TypeError('Failed to fetch');
+    }
     setSentToast(unsentShareCopy(pending).done);
     setUnsentShare(null);
     setUnsentShareOpen(false);
@@ -1332,7 +1357,7 @@ export default function InvoiceDetailScreen({ id, embedded = false }: { id: stri
               queued={queuedSend}
               ready={shareReady}
               onQueuedReady={() => { setQueuedSend(false); if (shareFile) resend(); }}
-              clientFirst={(inv.client_name ?? '').trim().split(/\s+/)[0] || null}
+              clientFirst={clientFirstName(inv.client_name)}
               sentLabel={(() => {
                 const raw = justSentAt ?? (inv as { sent_at?: string | null }).sent_at ?? null;
                 if (!raw) return null;

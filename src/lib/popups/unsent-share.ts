@@ -5,6 +5,7 @@
 import { shortDate } from '@/lib/estimates/owner-view';
 import { money } from '@/lib/financials';
 import { formatDocNumber } from '@/lib/documents';
+import { clientFirstName } from '@/lib/first-name';
 
 export type UnsentShare = {
   id: string;
@@ -39,7 +40,7 @@ export function unsentShareCopy(
 ): UnsentShareCopy {
   const retry = opts.retryLabel ?? 'Retry the share';
   const who = (u.client ?? '').trim();
-  const first = who ? who.split(/\s+/)[0] : 'Your client';
+  const first = clientFirstName(who) ?? 'Your client';
   const at = new Date(u.sharedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   // Board 6 reads "Due Nov 12", the same short month the estimate and payment
   // screens use — never the 11/12/2026 that formatDate() prints on documents.
@@ -155,6 +156,17 @@ export function readUnsentShare(
 }
 
 /**
+ * True when the S1b card no longer describes the row: the row is gone, or it has
+ * left 'draft' (sent, paid, overdue, void) by ANY path — a send that landed
+ * despite a client-side failure, Send link only, a payment, a refetch. A card
+ * must never outlive the state it describes. Legacy null status counts as draft,
+ * the same rule as planInvoiceSend.
+ */
+export function unsentShareIsStale(row: { status?: string | null } | null | undefined): boolean {
+  return !row || row.status !== 'draft';
+}
+
+/**
  * The card to restore, or null. The row decides everything except sharedAt and
  * offline; a row that is gone — or has left 'draft' — clears the record, because
  * a card must never outlive the state it describes.
@@ -167,7 +179,7 @@ export function restoreUnsentShare(
   if (!id) return null;
   const memory = readUnsentShare(id, storage);
   if (!memory) return null;
-  if (!row || row.id !== id || row.status !== 'draft') {
+  if (!row || row.id !== id || unsentShareIsStale(row)) {
     forgetUnsentShare(id, storage);
     return null;
   }
