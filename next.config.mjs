@@ -31,6 +31,9 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Next 14 only loads src/instrumentation.ts with this on. Without it Sentry's
+  // server and middleware init never ran (0 events ever, found Dec 15 2026).
+  experimental: { instrumentationHook: true },
   // Legal documents (privacy-policy.md / terms-of-service.md) are imported as
   // raw strings and rendered by src/components/Markdown.tsx. Runs in dev and
   // prod builds identically, so the .md is always bundled — no fs/tracing.
