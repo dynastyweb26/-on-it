@@ -20,3 +20,6 @@ shots/
 .env*
 !.env.example
 tests/e2e/.env.local
+
+# Graphify code map (rebuilt locally with `graphify update .`)
+graphify-out/
